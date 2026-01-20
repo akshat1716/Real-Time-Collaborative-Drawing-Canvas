@@ -1,7 +1,7 @@
 export interface DrawOperation {
   id: string;
   userId: string;
-  type: 'path' | 'erase' | 'clear'; // Added clear for canvas clearing
+  type: 'path' | 'erase' | 'clear';
   timestamp: number;
   data: PathData;
   roomId: string;
@@ -40,6 +40,7 @@ export interface ClientToServerEvents {
   'undo': () => void;
   'redo': () => void;
   'clear-canvas': () => void;
+  'batch-events': (events: { type: string, data: any }[]) => void;
 }
 
 export interface ServerToClientEvents {

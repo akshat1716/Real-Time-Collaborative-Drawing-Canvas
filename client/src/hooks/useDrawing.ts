@@ -2,7 +2,7 @@ import { useRef, useCallback, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useDrawingStore } from '../services/store';
 import type { DrawOperation } from '../types/types';
-import { socket } from '../services/socket';
+import { webSocketService } from '../services/websocket.service';
 
 export const useDrawing = (
     canvasRef: React.RefObject<HTMLCanvasElement>,
@@ -62,7 +62,7 @@ export const useDrawing = (
         setPreviewOperation(op);
 
         // Emit draw-start for real-time sync
-        socket.emit('draw-start', {
+        webSocketService.emit('draw-start', {
             operationId: currentOpId.current,
             tool,
             x: currentPoints.current[0].x,
@@ -117,9 +117,9 @@ export const useDrawing = (
         };
 
         setPreviewOperation(op);
-        
+
         // Emit draw-move for real-time sync
-        socket.emit('draw-move', {
+        webSocketService.emit('draw-move', {
             operationId: currentOpId.current,
             points: [...currentPoints.current]
         });
@@ -152,8 +152,8 @@ export const useDrawing = (
         setPreviewOperation(null);
 
         // Emit draw-end and operation to server
-        socket.emit('draw-end', { operationId: currentOpId.current });
-        socket.emit('operation', op);
+        webSocketService.emit('draw-end', { operationId: currentOpId.current });
+        webSocketService.emit('operation', op);
 
         currentPoints.current = [];
         currentOpId.current = null;

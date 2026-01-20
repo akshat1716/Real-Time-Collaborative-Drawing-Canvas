@@ -11,7 +11,7 @@ export const setupSocketHandlers = (io: Server<ClientToServerEvents, ServerToCli
             // Store userId and roomId on socket for easy access
             (socket as any).userId = userId;
             (socket as any).roomId = roomId;
-            
+
             const user = roomManager.joinRoom(roomId, userId, userName);
 
             // Notify others
@@ -50,19 +50,21 @@ export const setupSocketHandlers = (io: Server<ClientToServerEvents, ServerToCli
         socket.on('operation', (op: DrawOperation) => {
             const roomId = (socket as any).roomId || getSocketRoom(socket).roomId;
             if (roomId) {
-                roomManager.addOperation(roomId, op);
-                socket.to(roomId).emit('operation', op); // Broadcast to ensure consistency if live drawing missed something, or for those not watching live
+                // Enforce server timestamp for consistency
+                const syncedOp = { ...op, timestamp: Date.now() };
+                roomManager.addOperation(roomId, syncedOp);
+                socket.to(roomId).emit('operation', syncedOp);
             }
         });
 
         socket.on('cursor-move', (data) => {
             const roomId = (socket as any).roomId || getSocketRoom(socket).roomId;
             const userId = (socket as any).userId;
-            
+
             if (roomId && userId) {
                 const room = roomManager.getRoom(roomId);
                 const user = room.users.get(userId);
-                
+
                 socket.to(roomId).emit('cursor-update', {
                     userId,
                     userName: user?.name,
@@ -78,7 +80,7 @@ export const setupSocketHandlers = (io: Server<ClientToServerEvents, ServerToCli
             const roomId = (socket as any).roomId || getSocketRoom(socket).roomId;
             if (roomId) {
                 roomManager.clearCanvas(roomId);
-                io.to(roomId).emit('clear-canvas');
+                socket.to(roomId).emit('clear-canvas');
             }
         });
 
@@ -87,8 +89,8 @@ export const setupSocketHandlers = (io: Server<ClientToServerEvents, ServerToCli
             if (roomId) {
                 const undoneOpId = roomManager.undoLastOperation(roomId);
                 if (undoneOpId) {
-                    // Broadcast 'undo' to all clients in the room
-                    io.to(roomId).emit('undo');
+                    // Broadcast 'undo' to all clients in the room (optimistic: sender already undid)
+                    socket.to(roomId).emit('undo');
                 }
             }
         });
@@ -99,8 +101,8 @@ export const setupSocketHandlers = (io: Server<ClientToServerEvents, ServerToCli
                 const redoneOp = roomManager.redoLastOperation(roomId);
                 if (redoneOp) {
                     // Broadcast the redone operation to all clients
-                    io.to(roomId).emit('operation', redoneOp);
-                    io.to(roomId).emit('redo');
+                    socket.to(roomId).emit('operation', redoneOp);
+                    socket.to(roomId).emit('redo');
                 }
             }
         });
@@ -108,11 +110,24 @@ export const setupSocketHandlers = (io: Server<ClientToServerEvents, ServerToCli
         socket.on('disconnecting', () => {
             const roomId = (socket as any).roomId;
             const userId = (socket as any).userId;
-            
+
             if (roomId && userId) {
                 roomManager.leaveRoom(roomId, userId);
                 socket.to(roomId).emit('user-left', { userId });
             }
+        });
+
+        socket.on('batch-events', (events) => {
+            const roomId = (socket as any).roomId || getSocketRoom(socket).roomId;
+            if (!roomId) return;
+
+            // Simple re-emission of individual events to others
+            events.forEach(event => {
+                const { type, data } = event;
+                if (type === 'draw-move' || type === 'cursor-move') {
+                    socket.to(roomId).emit(type as any, data);
+                }
+            });
         });
     });
 };

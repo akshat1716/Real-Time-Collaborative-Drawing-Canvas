@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { socket } from '../../services/socket';
+import { webSocketService } from '../../services/websocket.service';
 import { RemoteCursor } from './RemoteCursor';
 import type { CursorPosition } from '../../types/types';
 
@@ -8,8 +8,6 @@ export const CursorsOverlay = () => {
 
     useEffect(() => {
         const handleCursorUpdate = (data: CursorPosition) => {
-            // Debounce? RAF? React state might be slow for 60fps cursors.
-            // But for < 10 users it's fine.
             setCursors(prev => {
                 const next = new Map(prev);
                 next.set(data.userId, data);
@@ -25,12 +23,17 @@ export const CursorsOverlay = () => {
             });
         };
 
-        socket.on('cursor-update', handleCursorUpdate);
-        socket.on('user-left', handleUserLeft); // Also clear cursor on leave
+        const socketInstance = webSocketService.getSocket();
+        if (socketInstance) {
+            socketInstance.on('cursor-update', handleCursorUpdate);
+            socketInstance.on('user-left', handleUserLeft);
+        }
 
         return () => {
-            socket.off('cursor-update', handleCursorUpdate);
-            socket.off('user-left', handleUserLeft);
+            if (socketInstance) {
+                socketInstance.off('cursor-update', handleCursorUpdate);
+                socketInstance.off('user-left', handleUserLeft);
+            }
         };
     }, []);
 

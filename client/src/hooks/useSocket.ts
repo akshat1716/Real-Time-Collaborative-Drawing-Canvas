@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { socket } from '../services/socket';
+import { useEffect, useState } from 'react';
+import { webSocketService } from '../services/websocket.service';
 import { useDrawingStore } from '../services/store';
 import type { DrawOperation } from '../types/types';
 
@@ -9,32 +9,32 @@ export const useSocket = (
 ) => {
 
     const { addOperation, setOperations, undoOperation, setRemotePreview } = useDrawingStore();
+    const [socket, setSocket] = useState(webSocketService.getSocket());
 
     useEffect(() => {
-        socket.auth = { userId };
-        
-        // Add error handlers before connecting
-        socket.on('connect_error', (error) => {
+        webSocketService.connect(userId);
+        const socketInstance = webSocketService.getSocket();
+        setSocket(socketInstance);
+
+        if (!socketInstance) return;
+
+        socketInstance.auth = { userId };
+
+        // Add error handlers
+        socketInstance.on('connect_error', (error) => {
             console.warn('Socket connection error:', error.message);
-            console.warn('Make sure the server is running on http://localhost:3000');
         });
 
-        socket.on('disconnect', (reason) => {
+        socketInstance.on('disconnect', (reason) => {
             console.warn('Socket disconnected:', reason);
         });
 
-        socket.connect();
-
-        socket.on('connect', () => {
-            console.log('Connected to server');
-            socket.emit('join-room', { roomId: 'default', userId, userName: 'User-' + userId.slice(0, 4) });
-        });
+        // ... (rest of the listeners same, just attached to socketInstance)
 
         // Track remote drawing operations for real-time preview
         const remoteOps = new Map<string, DrawOperation>();
 
-        socket.on('draw-start', (data) => {
-            // Server uses socket.to() which excludes sender, so these are always remote
+        socketInstance.on('draw-start', (data) => {
             if (data.operationId && !remoteOps.has(data.operationId)) {
                 const op: DrawOperation = {
                     id: data.operationId,
@@ -55,7 +55,7 @@ export const useSocket = (
             }
         });
 
-        socket.on('draw-move', (data) => {
+        socketInstance.on('draw-move', (data) => {
             const existing = remoteOps.get(data.operationId);
             if (existing) {
                 const updated: DrawOperation = {
@@ -70,13 +70,13 @@ export const useSocket = (
             }
         });
 
-        socket.on('draw-end', (data) => {
+        socketInstance.on('draw-end', (data) => {
             // Remove preview, operation will come via 'operation' event
             remoteOps.delete(data.operationId);
             setRemotePreview(data.operationId, null);
         });
 
-        socket.on('operation', (op) => {
+        socketInstance.on('operation', (op) => {
             // Only add if it's not from us (we already added it locally)
             if (op.userId !== userId) {
                 addOperation(op);
@@ -86,36 +86,25 @@ export const useSocket = (
             setRemotePreview(op.id, null);
         });
 
-        socket.on('full-sync', (state) => {
+        socketInstance.on('full-sync', (state) => {
             setOperations(state.operations);
         });
 
-        socket.on('undo', () => {
+        socketInstance.on('undo', () => {
             undoOperation();
         });
 
-        socket.on('redo', () => {
+        socketInstance.on('redo', () => {
             // Redo will be handled by the operation event that comes after
         });
 
-        socket.on('clear-canvas', () => {
+        socketInstance.on('clear-canvas', () => {
             setOperations([]);
             remoteOps.clear();
         });
 
         return () => {
-            socket.off('connect');
-            socket.off('connect_error');
-            socket.off('disconnect');
-            socket.off('draw-start');
-            socket.off('draw-move');
-            socket.off('draw-end');
-            socket.off('operation');
-            socket.off('full-sync');
-            socket.off('undo');
-            socket.off('redo');
-            socket.off('clear-canvas');
-            socket.disconnect();
+            webSocketService.disconnect();
         };
     }, [userId, addOperation, setOperations, undoOperation, setRemotePreview]);
 

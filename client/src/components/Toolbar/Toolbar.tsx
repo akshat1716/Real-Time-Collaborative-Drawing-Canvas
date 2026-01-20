@@ -1,6 +1,6 @@
 import React from 'react';
 import { useDrawingStore } from '../../services/store';
-import { socket } from '../../services/socket';
+import { webSocketService } from '../../services/websocket.service';
 import clsx from 'clsx';
 
 export const Toolbar: React.FC = () => {
@@ -88,7 +88,10 @@ export const Toolbar: React.FC = () => {
 
             <div className="flex gap-2">
                 <button
-                    onClick={() => socket.emit('undo')}
+                    onClick={() => {
+                        useDrawingStore.getState().undoOperation();
+                        webSocketService.emit('undo', {});
+                    }}
                     className="p-2 rounded hover:bg-gray-100 text-gray-700"
                     title="Undo (Global)"
                 >
@@ -99,7 +102,10 @@ export const Toolbar: React.FC = () => {
                     </svg>
                 </button>
                 <button
-                    onClick={() => socket.emit('redo')}
+                    onClick={() => {
+                        useDrawingStore.getState().redoOperation();
+                        webSocketService.emit('redo', {});
+                    }}
                     className="p-2 rounded hover:bg-gray-100 text-gray-700"
                     title="Redo (Global)"
                 >
@@ -110,7 +116,10 @@ export const Toolbar: React.FC = () => {
                     </svg>
                 </button>
                 <button
-                    onClick={() => socket.emit('clear-canvas')}
+                    onClick={() => {
+                        useDrawingStore.getState().setOperations([]);
+                        webSocketService.emit('clear-canvas', {});
+                    }}
                     className="p-2 rounded hover:bg-red-100 text-red-600"
                     title="Clear Canvas"
                 >

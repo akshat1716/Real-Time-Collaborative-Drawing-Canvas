@@ -1,7 +1,7 @@
 export interface DrawOperation {
   id: string;
   userId: string;
-  type: 'path' | 'erase' | 'clear'; // Added clear for canvas clearing
+  type: 'path' | 'erase' | 'clear';
   timestamp: number;
   data: PathData;
   roomId: string;
@@ -14,6 +14,8 @@ export interface PathData {
   opacity: number;
   tool: 'brush' | 'eraser' | 'rectangle';
 }
+
+export type Point = { x: number; y: number; pressure?: number };
 
 export interface CursorPosition {
   userId: string;
@@ -40,6 +42,7 @@ export interface ClientToServerEvents {
   'undo': () => void;
   'redo': () => void;
   'clear-canvas': () => void;
+  'batch-events': (events: { type: string, data: any }[]) => void;
 }
 
 export interface ServerToClientEvents {
